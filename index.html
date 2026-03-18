@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud OJT Monitoring System | Biometric Version</title>
+
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-storage-compat.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        body { 
+            margin: 0; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: url("wvsu.jpg") no-repeat center center/cover; 
+            height: 100vh; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            position: relative; 
+        }
+        body::before { 
+            content: ""; 
+            position: absolute; 
+            top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0, 0, 0, 0.75); 
+            z-index: 0; 
+        }
+        .box, .dashboard { 
+            background: white; 
+            padding: 35px; 
+            border-radius: 15px; 
+            width: 420px; 
+            text-align: center; 
+            position: relative; 
+            z-index: 5; /* Increased to ensure it's on top */
+            box-shadow: 0 15px 35px rgba(0,0,0,0.6); 
+        }
+        .dashboard { 
+            display: none; 
+            width: 1000px; 
+            max-height: 94vh; 
+            overflow-y: auto; 
+        }
+        
+        .pass-container { position: relative; width: 100%; }
+        .eye-icon { 
+            position: absolute; 
+            right: 15px; 
+            top: 20px; 
+            cursor: pointer; 
+            color: #777; 
+            font-size: 18px; 
+            z-index: 10; 
+        }
+
+        input, select, textarea { 
+            width: 100%; 
+            padding: 12px; 
+            margin: 10px 0; 
+            border: 1px solid #ccc; 
+            border-radius: 8px; 
+            box-sizing: border-box; 
+            font-size: 14px;
+        }
+        button { 
+            padding: 14px; 
+            width: 100%; 
+            background: #7b1113; 
+            color: white; 
+            border: none; 
+            cursor: pointer; 
+            font-weight: bold; 
+            border-radius: 8px; 
+            margin-top: 8px; 
+            transition: background 0.3s;
+        }
+        button:hover { background: #5a0c0e; }
+        
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            margin-top: 25px; 
+            background: #fff; 
+        }
+        th, td { 
+            border: 1px solid #ddd; 
+            padding: 12px; 
+            text-align: center; 
+            font-size: 13px; 
+        }
+        th { background: #7b1113; color: white; }
+
+        #liveClock { font-size: 32px; font-weight: bold; color: #7b1113; margin: 15px 0; }
+        .section-card { 
+            background: #fdfdfd; 
+            padding: 20px; 
+            border-radius: 10px; 
+            margin-bottom: 20px; 
+            text-align: left; 
+            border-left: 6px solid #7b1113; 
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        
+        /* FIXED: Forgot Password Clickable Area */
+        .link-text { 
+            font-size: 13px; 
+            color: #7b1113; 
+            cursor: pointer !important; 
+            text-decoration: underline; 
+            margin-top: 12px; 
+            display: inline-block; 
+            position: relative;
+            z-index: 20; 
+        }
+
+        #bioOverlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.9); z-index: 10000; 
+            display: none; flex-direction: column; justify-content: center; align-items: center; color: white; 
+        }
+    </style>
+</head>
+<body>
+
+    <div id="bioOverlay">
+        <div style="background:white; color:#333; padding:40px; border-radius:15px; text-align:center; width:350px;">
+            <h2 style="color:#7b1113;">☝️ Biometric Setup</h2>
+            <p>To finish registration, link your fingerprint for secure Clock-In/Out.</p>
+            <button onclick="registerBiometrics()" style="background:#28a745;">LINK FINGERPRINT NOW</button>
+        </div>
+    </div>
+
+    <div class="box" id="login">
+        <h2 id="formTitle" style="color:#7b1113; margin:0 0 10px 0;">OJT Cloud Portal</h2>
+        
+        <input type="email" id="loginEmail" placeholder="Email Address">
+        
+        <div class="pass-container">
+            <input type="password" id="loginPassword" placeholder="Password">
+            <span class="eye-icon" id="eyeIcon" onclick="togglePass()">👁️</span>
+        </div>
+
+        <select id="role">
+            <option value="student">Student</option>
+            <option value="eldo">Eldo- Industrialy Development Officer</option>
+            <option value="supervisor">Supervisor</option>
+            <option value="coordinator">Coordinator</option>
+        </select>
+
+        <div id="loginActions">
+            <button onclick="login()">Sign In</button>
+            <div style="margin-top: 10px;">
+                <span class="link-text" onclick="forgotPassword()">Forgot Password?</span>
+            </div>
+            <p style="font-size: 13px;">No account? <a href="#" onclick="showSignup(true)" style="color:#7b1113; font-weight:bold;">Register Here</a></p>
+        </div>
+
+        <div id="signupActions" style="display:none;">
+            <button onclick="signup()" style="background:#444;">Register Account</button>
+            <p style="font-size: 13px;"><a href="#" onclick="showSignup(false)" style="color:#7b1113; font-weight:bold;">Back to Sign In</a></p>
+        </div>
+    </div>
+
+    <div class="dashboard" id="studentDash">
+        <div id="accumulatedBox" style="background:#7b1113; color:white; padding:18px; border-radius:10px; margin:15px 0; font-weight:bold; font-size: 20px; letter-spacing: 1px;">
+            Total Progress: 0 / 248 Hours
+        </div>
+
+        <div class="section-card" style="text-align:center;">
+            <h4>Digital DTR (Biometric Verified)</h4>
+            <div id="liveClock">00:00:00</div>
+            <div style="display:flex; gap:15px;">
+                <button style="background:#28a745;" onclick="recordAttendance('TIME IN')">CLOCK IN</button>
+                <button style="background:#fd7e14;" onclick="recordAttendance('TIME OUT')">CLOCK OUT</button>
+            </div>
+        </div>
+
+        <div class="section-card">
+            <h4>📁 OJT Requirements</h4>
+            <select id="reqType">
+                <option value="MOA">MOA</option>
+                <option value="Waiver">Waiver</option>
+                <option value="Resume">Resume</option>
+                <option value="Medical">Medical</option>
+            </select>
+            <input type="file" id="reqFile">
+            <button onclick="uploadRequirement()" style="background:#333;">Upload File</button>
+        </div>
+
+        <div class="section-card">
+            <h4>📝 Activity Report</h4>
+            <input type="text" id="studentFullName" placeholder="Full Name" onchange="saveProfile()">
+            <input type="text" id="studentCourse" placeholder="Course & Year" onchange="saveProfile()">
+            <input type="date" id="date">
+            <input type="text" id="task" placeholder="Task Performed">
+            <input type="number" id="hours" placeholder="Hours">
+            <button onclick="submitLog()">Submit Log</button>
+        </div>
+
+        <table id="studentTable"></table>
+        <button onclick="logout()" style="background:#555; margin-top:35px; width:140px;">Log Out</button>
+    </div>
+
+    <div class="dashboard" id="staffDash">
+        <h2 id="staffTitle" style="color:#7b1113;">Dashboard</h2>
+        <div class="section-card">
+            <h4>Log Approvals</h4>
+            <table id="staffTable"></table>
+        </div>
+        <div class="section-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h4>DTR Attendance</h4>
+                <button onclick="exportToPDF()" style="width:auto; background:#28a745; font-size:11px; padding:5px 15px;">EXPORT PDF</button>
+            </div>
+            <table id="attendanceTable"></table>
+        </div>
+        <div id="adminReports" style="display:none;" class="section-card">
+            <h4>Biometric Control</h4>
+            <input type="email" id="resetBioEmail" placeholder="Student Email" style="width:70%;">
+            <button onclick="adminResetBio()" style="width:25%; background:#333; font-size:11px;">Reset Bio</button>
+        </div>
+        <button onclick="logout()" style="background:#555; margin-top:35px; width:140px;">Log Out</button>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDBwsYw3zIpxdPA9d-BBU4P34OW-FdFESI",
+            authDomain: "ojtmonitoring-d98aa.firebaseapp.com",
+            projectId: "ojtmonitoring-d98aa",
+            storageBucket: "ojtmonitoring-d98aa.firebasestorage.app",
+            messagingSenderId: "1097274245065",
+            appId: "1:1097274245065:web:da58cdf2e8b8cd464e3218"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+        const storage = firebase.storage();
+
+        setInterval(() => { document.getElementById('liveClock').innerText = new Date().toLocaleTimeString(); }, 1000);
+
+        function togglePass() {
+            const p = document.getElementById("loginPassword");
+            p.type = p.type === "password" ? "text" : "password";
+        }
+
+        function forgotPassword() {
+            const email = document.getElementById("loginEmail").value;
+            if(!email) return alert("Please enter your email address in the field first.");
+            auth.sendPasswordResetEmail(email)
+                .then(() => alert("Password reset link sent to your email!"))
+                .catch(err => alert(err.message));
+        }
+
+        function showSignup(isSignup) {
+            document.getElementById("formTitle").innerText = isSignup ? "Registration" : "OJT Cloud Portal";
+            document.getElementById("loginActions").style.display = isSignup ? "none" : "block";
+            document.getElementById("signupActions").style.display = isSignup ? "block" : "none";
+        }
+
+        function signup() {
+            const e = document.getElementById("loginEmail").value;
+            const p = document.getElementById("loginPassword").value;
+            const r = document.getElementById("role").value;
+            auth.createUserWithEmailAndPassword(e, p).then(() => {
+                db.collection("users").doc(e).set({ role: r });
+                db.collection("profiles").doc(e).set({ name: "", course: "", bioActive: false });
+                if(r === "student") {
+                    document.getElementById("login").style.display = "none";
+                    document.getElementById("bioOverlay").style.display = "flex";
+                } else {
+                    alert("Account Created.");
+                    showSignup(false);
+                }
+            }).catch(err => alert(err.message));
+        }
+
+        function login() {
+            let e = document.getElementById("loginEmail").value;
+            let p = document.getElementById("loginPassword").value;
+            let r = document.getElementById("role").value;
+            auth.signInWithEmailAndPassword(e, p).then(() => {
+                document.getElementById("login").style.display = "none";
+                if (r === "student") {
+                    document.getElementById("studentDash").style.display = "block";
+                    loadProfile(e); loadStudentLogs(e); checkStudentBio(e);
+                } else {
+                    document.getElementById("staffDash").style.display = "block";
+                    document.getElementById("staffTitle").innerText = r.toUpperCase() + " DASHBOARD";
+                    if(r === "coordinator") document.getElementById("adminReports").style.display = "block";
+                    loadStaffData(r);
+                }
+            }).catch(err => alert(err.message));
+        }
+
+        async function registerBiometrics() {
+            try {
+                const cred = await navigator.credentials.create({
+                    publicKey: {
+                        challenge: window.crypto.getRandomValues(new Uint8Array(32)),
+                        rp: { name: "OJT System" },
+                        user: { id: Uint8Array.from(auth.currentUser.uid, c => c.charCodeAt(0)), name: auth.currentUser.email, displayName: auth.currentUser.email },
+                        pubKeyCredParams: [{ alg: -7, type: "public-key" }],
+                        authenticatorSelection: { authenticatorAttachment: "platform" },
+                        timeout: 60000
+                    }
+                });
+                if (cred) {
+                    await db.collection("profiles").doc(auth.currentUser.email).update({ bioActive: true });
+                    alert("Fingerprint Registered!");
+                    location.reload();
+                }
+            } catch (err) { alert("Biometrics require HTTPS and hardware support."); }
+        }
+
+        async function recordAttendance(type) {
+            try {
+                const assertion = await navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), timeout: 60000 } });
+                if (assertion) {
+                    db.collection("attendance").add({
+                        email: auth.currentUser.email,
+                        name: document.getElementById("studentFullName").value || auth.currentUser.email,
+                        type: type,
+                        time: new Date().toLocaleTimeString(),
+                        date: new Date().toLocaleDateString(),
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    }).then(() => alert(type + " Recorded."));
+                }
+            } catch (e) { alert("Biometric Verification Failed."); }
+        }
+
+        function checkStudentBio(email) {
+            db.collection("profiles").doc(email).onSnapshot(doc => {
+                if(doc.exists && doc.data().bioActive === false) document.getElementById("bioOverlay").style.display = "flex";
+            });
+        }
+
+        function loadProfile(email) {
+            db.collection("profiles").doc(email).onSnapshot(doc => {
+                if (doc.exists) {
+                    document.getElementById("studentFullName").value = doc.data().name || "";
+                    document.getElementById("studentCourse").value = doc.data().course || "";
+                }
+            });
+        }
+
+        function saveProfile() {
+            db.collection("profiles").doc(auth.currentUser.email).set({
+                name: document.getElementById("studentFullName").value,
+                course: document.getElementById("studentCourse").value
+            }, { merge: true });
+        }
+
+        function submitLog() {
+            db.collection("logs").add({
+                email: auth.currentUser.email,
+                name: document.getElementById("studentFullName").value,
+                date: document.getElementById("date").value,
+                task: document.getElementById("task").value,
+                hours: Number(document.getElementById("hours").value),
+                status: "Pending",
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            }).then(() => alert("Log Sent."));
+        }
+
+        function loadStudentLogs(email) {
+            db.collection("logs").where("email", "==", email).orderBy("createdAt", "desc").onSnapshot(snap => {
+                let html = "<tr><th>Date</th><th>Task</th><th>Hrs</th><th>Status</th></tr>";
+                let total = 0;
+                snap.forEach(doc => {
+                    let d = doc.data();
+                    if (d.status === "Approved") total += d.hours;
+                    html += `<tr><td>${d.date}</td><td>${d.task}</td><td>${d.hours}</td><td>${d.status}</td></tr>`;
+                });
+                document.getElementById("studentTable").innerHTML = html;
+                document.getElementById("accumulatedBox").innerText = "Total Progress: " + total + " / 248 Hours";
+            });
+        }
+
+        function uploadRequirement() {
+            const file = document.getElementById("reqFile").files[0];
+            const type = document.getElementById("reqType").value;
+            storage.ref(`docs/${auth.currentUser.email}_${type}`).put(file).then(snap => snap.ref.getDownloadURL().then(url => {
+                db.collection("reports").add({ email: auth.currentUser.email, type: type, link: url, category: "File", timestamp: firebase.firestore.FieldValue.serverTimestamp() });
+                alert("Uploaded.");
+            }));
+        }
+
+        function loadStaffData(role) {
+            db.collection("logs").orderBy("createdAt", "desc").onSnapshot(snap => {
+                let html = "<tr><th>Student</th><th>Task</th><th>Hrs</th><th>Action</th></tr>";
+                snap.forEach(doc => {
+                    let d = doc.data();
+                    let btn = `<button onclick="updateStat('${doc.id}','Approved')">Approve</button>`;
+                    html += `<tr><td>${d.name || d.email}</td><td>${d.task}</td><td>${d.hours}</td><td>${btn}</td></tr>`;
+                });
+                document.getElementById("staffTable").innerHTML = html;
+            });
+            db.collection("attendance").orderBy("timestamp", "desc").onSnapshot(snap => {
+                let html = "<tr><th>Student</th><th>Type</th><th>Time</th><th>Date</th></tr>";
+                snap.forEach(doc => {
+                    let d = doc.data();
+                    html += `<tr><td>${d.name}</td><td>${d.type}</td><td>${d.time}</td><td>${d.date}</td></tr>`;
+                });
+                document.getElementById("attendanceTable").innerHTML = html;
+            });
+        }
+
+        function exportToPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.text("OJT Attendance Record", 14, 15);
+            doc.autoTable({ html: '#attendanceTable', startY: 25 });
+            doc.save("OJT_Report.pdf");
+        }
+
+        function updateStat(id, s) { db.collection("logs").doc(id).update({ status: s }); }
+        function logout() { auth.signOut().then(() => location.reload()); }
+    </script>
+</body>
+</html>
